@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Test stub for kbuildsycoca6. Records invocation and exits successfully.
+printf '%s\n' "$*" >>"${FIRESTORM_TEST_KBUILDSYCOCA_CALLS:-/dev/null}"
+exit 0

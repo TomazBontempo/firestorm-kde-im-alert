@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Test stand-in for the real Firestorm executable. Records the arguments it
+# was invoked with (one per line, unambiguously) and exits immediately with
+# a test-controlled status. Never used outside tests/ -- the real Firestorm
+# binary is never launched by the test suite.
+log="${FIRESTORM_TEST_FAKE_CALLS:?FIRESTORM_TEST_FAKE_CALLS not set}"
+
+{
+    printf 'ARGC=%d\n' "$#"
+    for arg in "$@"; do
+        printf 'ARG=%s\n' "$arg"
+    done
+    printf 'END\n'
+} >>"$log"
+
+if [[ -n "${FIRESTORM_TEST_FAKE_PID_FILE:-}" ]]; then
+    printf '%s\n' "$$" >"$FIRESTORM_TEST_FAKE_PID_FILE"
+fi
+
+if [[ -n "${FIRESTORM_TEST_FAKE_SLEEP:-}" ]]; then
+    sleep "$FIRESTORM_TEST_FAKE_SLEEP"
+fi
+
+exit "${FIRESTORM_TEST_FAKE_EXIT_CODE:-0}"

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Test stub for wmctrl. Records every invocation and returns a
+# test-controlled fake window list for "-lx".
+printf '%s\n' "$*" >>"${FIRESTORM_TEST_WMCTRL_CALLS:-/dev/null}"
+
+case "${1:-}" in
+    -lx)
+        printf '%b' "${FIRESTORM_TEST_WMCTRL_LIST:-}"
+        ;;
+    *)
+        exit 0
+        ;;
+esac

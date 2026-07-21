@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+#
+# Launcher wrapper: starts the IM alert monitor, then runs the real
+# Firestorm executable, forwarding all arguments and preserving its exit
+# code. When Firestorm exits, the monitor is stopped so no process is left
+# running after the viewer closes.
+#
+# The Firestorm launcher script (bin/firestorm in a typical install) runs
+# the real viewer binary in the foreground and waits for it, so invoking it
+# here without backgrounding is correct: this wrapper will not return until
+# the viewer window has actually closed.
+set -uo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
+# shellcheck source=firestorm-kde-im-alert-lib.sh
+source "$script_dir/firestorm-kde-im-alert-lib.sh"
+
+load_firestorm_config || exit 1
+
+if [[ ! -x "$FIRESTORM_BIN" ]]; then
+    printf 'Configured Firestorm executable is not executable: %s\nRun install.sh again with the correct --firestorm-bin.\n' \
+        "$FIRESTORM_BIN" >&2
+    exit 1
+fi
+
+alert_script="$script_dir/firestorm-im-alert"
+
+"$alert_script" &
+alert_pid=$!
+
+cleanup() {
+    kill "$alert_pid" 2>/dev/null || true
+    wait "$alert_pid" 2>/dev/null || true
+}
+trap cleanup EXIT HUP INT TERM
+
+"$FIRESTORM_BIN" "$@"
+status=$?
+
+exit "$status"

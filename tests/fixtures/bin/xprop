@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Test stub for xprop. Reports a test-controlled active window id, and a
+# test-controlled _NET_WM_STATE for any queried window id.
+printf '%s\n' "$*" >>"${FIRESTORM_TEST_XPROP_CALLS:-/dev/null}"
+
+case "${1:-}" in
+    -root)
+        printf '_NET_ACTIVE_WINDOW(WINDOW): window id # %s\n' \
+            "${FIRESTORM_TEST_XPROP_ACTIVE:-0x0}"
+        ;;
+    -id)
+        if [[ "${FIRESTORM_TEST_XPROP_DEMANDS:-0}" == "1" ]]; then
+            printf '_NET_WM_STATE(ATOM) = _NET_WM_STATE_DEMANDS_ATTENTION\n'
+        else
+            printf '_NET_WM_STATE(ATOM) = _NET_WM_STATE_SKIP_TASKBAR\n'
+        fi
+        ;;
+    *)
+        exit 0
+        ;;
+esac

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+#
+# Watches the Firestorm avatar log directory and marks the Firestorm window
+# as "demands attention" in the window manager when a new individual IM
+# arrives while Firestorm is not the focused window.
+#
+# This script never reads message content. It only reacts to close_write
+# filesystem events and inspects filenames, plus the window title/class/id
+# reported by wmctrl and xprop.
+set -uo pipefail
+# Not using -e here: this is a long-running event loop and a single failed
+# lookup (e.g. the Firestorm window not being mapped yet) must not kill the
+# whole monitor. Each fallible step is checked explicitly instead.
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
+# shellcheck source=firestorm-kde-im-alert-lib.sh
+source "$script_dir/firestorm-kde-im-alert-lib.sh"
+
+require_command wmctrl
+require_command xprop
+require_command inotifywait
+
+load_firestorm_config || exit 1
+
+[[ -d "$LOG_DIR" ]] || {
+    printf 'Firestorm log directory not found: %s\nRun install.sh again with the correct --log-dir.\n' \
+        "$LOG_DIR" >&2
+    exit 1
+}
+
+# Finds the Firestorm window by WM_CLASS rather than by title, so it is not
+# fooled by a terminal or browser tab that merely mentions "Firestorm" in
+# its title. This also does not depend on the logged-in avatar name or the
+# Firestorm version string.
+find_firestorm_window() {
+    wmctrl -lx 2>/dev/null | awk '
+        BEGIN { IGNORECASE = 1 }
+        $3 ~ /firestorm/ { print $1; exit }
+    '
+}
+
+get_active_window_id() {
+    xprop -root _NET_ACTIVE_WINDOW 2>/dev/null | awk '{ print $NF }'
+}
+
+# wmctrl and xprop can report the same window id with a different number of
+# leading zeros (e.g. 0x0500000a vs 0x500000a). Normalize both sides before
+# comparing them.
+normalize_window_id() {
+    local value="${1#0x}"
+    [[ "$value" =~ ^[0-9A-Fa-f]+$ ]] || return 1
+    printf '%x' "$((16#$value))"
+}
+
+window_demands_attention() {
+    xprop -id "$1" _NET_WM_STATE 2>/dev/null | grep -q '_NET_WM_STATE_DEMANDS_ATTENTION'
+}
+
+# Individual IMs are the only conversations that raise an alert. Nearby
+# Chat, group conversations and the internal metadata log are ignored by
+# design -- see README.md for the rationale.
+should_ignore_file() {
+    case "$1" in
+        chat.txt | conversation.log | *' (group).txt')
+            return 0
+            ;;
+        *.txt)
+            return 1
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+}
+
+runtime_dir="$(mktemp -d)"
+event_fifo="$runtime_dir/events"
+mkfifo "$event_fifo"
+
+inotify_pid=""
+
+cleanup() {
+    if [[ -n "$inotify_pid" ]]; then
+        kill "$inotify_pid" 2>/dev/null || true
+        wait "$inotify_pid" 2>/dev/null || true
+    fi
+    rm -rf "$runtime_dir"
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM HUP
+
+inotifywait -m -q -e close_write --format '%f' "$LOG_DIR" >"$event_fifo" &
+inotify_pid=$!
+
+while IFS= read -r filename; do
+    should_ignore_file "$filename" && continue
+
+    firestorm_id="$(find_firestorm_window)"
+    [[ -n "$firestorm_id" ]] || continue
+
+    active_id="$(get_active_window_id)"
+
+    firestorm_normalized="$(normalize_window_id "$firestorm_id")" || continue
+    active_normalized="$(normalize_window_id "$active_id")" || continue
+
+    [[ "$firestorm_normalized" != "$active_normalized" ]] || continue
+
+    # Idempotency: if the window already demands attention, skip re-issuing
+    # the request so a burst of close_write events does not spam wmctrl.
+    window_demands_attention "$firestorm_id" && continue
+
+    wmctrl -i -r "$firestorm_id" -b add,demands_attention
+done <"$event_fifo"

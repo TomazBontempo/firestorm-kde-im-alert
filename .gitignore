@@ -1,0 +1,15 @@
+# Local reference material used only to preserve validated behavior.
+# Never tracked, never modified, never removed.
+.local-reference/
+
+# Editor / OS cruft
+*.swp
+*~
+.DS_Store
+
+# Local Claude Code settings (not project content)
+.claude/
+
+# Test run artifacts (should never be created inside the repo, but ignore
+# defensively in case a test is interrupted before cleanup).
+/tests/tmp/

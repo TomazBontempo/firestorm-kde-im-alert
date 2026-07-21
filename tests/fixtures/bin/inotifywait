@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Test stub for inotifywait. Instead of watching the real filesystem (which
+# would make tests flaky/host-dependent), it streams lines appended to a
+# test-controlled events file, so tests can deterministically simulate
+# close_write events.
+printf '%s\n' "$*" >>"${FIRESTORM_TEST_INOTIFY_CALLS:-/dev/null}"
+
+events_file="${FIRESTORM_TEST_INOTIFY_EVENTS:?FIRESTORM_TEST_INOTIFY_EVENTS not set}"
+: >>"$events_file"
+
+tail -n 0 -F "$events_file" 2>/dev/null &
+tail_pid=$!
+
+cleanup() {
+    kill "$tail_pid" 2>/dev/null || true
+    wait "$tail_pid" 2>/dev/null || true
+    exit 0
+}
+trap cleanup TERM INT HUP
+
+wait "$tail_pid"
