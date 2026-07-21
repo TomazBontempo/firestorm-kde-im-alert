@@ -317,13 +317,6 @@ This project:
   corrupted, restore from `<name>.desktop.before-im-alert` if present, or
   re-run `install.sh`.
 
-## Contributing
-
-Issues and pull requests are welcome. Please keep changes shell-only (no
-Python, no systemd user services), keep the monitor free of any message
-content reading, and run `tests/test-install.sh` (and `shellcheck`, if you
-have it installed) before submitting.
-
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
